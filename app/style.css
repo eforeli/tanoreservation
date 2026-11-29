@@ -327,3 +327,5 @@ input[type="date"],input[type="time"]{width:100%;min-width:0;max-width:100%;-web
  .weekly-day-state{gap:6px;white-space:normal}
  .weekly-day-state select{width:auto;min-width:0;max-width:100%;min-height:44px;padding:8px}
 }
+
+.slots button:disabled{background:#f0ece6;color:#817870;border-color:var(--border);opacity:1}

@@ -36,7 +36,8 @@ const strings={
 
 export default function Reserve({edit=false}:{edit?:boolean}){
  const {language}=useLanguage();const t=strings[language];
- const [date,setDate]=useState(''),[party,setParty]=useState(2),[slots,setSlots]=useState<string[]>([]),[time,setTime]=useState(''),[dayState,setDayState]=useState<'closed'|'full'|'unavailable'|'available'|'walk_in'>('unavailable'),[name,setName]=useState(''),[phone,setPhone]=useState(''),[notes,setNotes]=useState('');
+ const [date,setDate]=useState(''),[party,setParty]=useState(2),[time,setTime]=useState(''),[dayState,setDayState]=useState<'closed'|'full'|'unavailable'|'available'|'walk_in'>('unavailable'),[name,setName]=useState(''),[phone,setPhone]=useState(''),[notes,setNotes]=useState('');
+ const [slotOptions,setSlotOptions]=useState<{time:string;full:boolean;disabled:boolean}[]>([]);
  const [dayNotice,setDayNotice]=useState('');
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[receipt,setReceipt]=useState<Receipt|null>(null),[duplicateDialog,setDuplicateDialog]=useState(false);
  const [key]=useState(()=>crypto.randomUUID()),[copied,setCopied]=useState(false);
@@ -64,18 +65,22 @@ export default function Reserve({edit=false}:{edit?:boolean}){
  useEffect(()=>{if(!ready||!date)return;let live=true;setTime('');setError('');setLoading(true);fetch(edit?
   `/api/customer-booking?mode=slots&date=${date}&partySize=${party}`:
   `/api/availability?date=${date}&partySize=${party}`,{cache:'no-store'})
-  .then(async r=>{const v=await r.json();if(!r.ok)throw Error(v.error||t.connectionFailed);return v;}).then(x=>{if(live){setSlots(x.slots||[]);setDayState(x.state||'unavailable');setDayNotice(x.notice||'');if(x.error)setError(language==='zh'?x.error:t.notComplete);
+  .then(async r=>{const v=await r.json();if(!r.ok)throw Error(v.error||t.connectionFailed);return v;}).then(x=>{if(live){setSlotOptions(x.slotOptions||(x.slots||[]).map((time:string)=>({time,full:false,disabled:false})));setDayState(x.state||'unavailable');setDayNotice(x.notice||'');if(x.error)setError(language==='zh'?x.error:t.notComplete);
    if(edit&&original){
     const when=new Date(original.starts_at);
     const originalDay=localDay(when);
     const originalTime=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hour12:false}).format(when);
     if(date===originalDay&&party===original.party_size){
-     setSlots(prev=>prev.includes(originalTime)?prev:[...prev,originalTime].sort());
+     setSlotOptions(prev=>{
+      const existing=prev.find(option=>option.time===originalTime);
+      return existing?prev.map(option=>option.time===originalTime?{...option,full:false,disabled:x.state==='walk_in'}:option):
+       [...prev,{time:originalTime,full:false,disabled:x.state==='walk_in'}].sort((a,b)=>a.time.localeCompare(b.time));
+     });
      setTime(originalTime);
     }
    }
   }})
-  .catch(e=>{if(live){setSlots([]);setError(e instanceof Error?e.message:t.connectionFailed);}}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[date,party,language,t.connectionFailed,t.notComplete,edit,ready,original,refreshSlots]);
+  .catch(e=>{if(live){setSlotOptions([]);setDayState('unavailable');setDayNotice('');setError(e instanceof Error?e.message:t.connectionFailed);}}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[date,party,language,t.connectionFailed,t.notComplete,edit,ready,original,refreshSlots]);
  useEffect(()=>{if(!copied)return;const timer=setTimeout(()=>setCopied(false),2000);return()=>clearTimeout(timer);},[copied]);
  async function submit(e:React.FormEvent){e.preventDefault();if(!date||!time||busy)return;
   if(!/^09\d{8}$/.test(phone)){setError(t.phoneFormat);return;}
@@ -129,12 +134,12 @@ export default function Reserve({edit=false}:{edit?:boolean}){
   <div className="eyebrow">RESERVATION</div><h1>{edit?'修改訂位':t.heading}</h1>
   <form onSubmit={submit}>
    <div className="two">
-    <BookingCalendar date={date} onSelect={value=>{if(value!==date){setTime('');setSlots([]);setDayState('unavailable');setDayNotice('');setDate(value);}}}/>
+    <BookingCalendar date={date} onSelect={value=>{if(value!==date){setTime('');setSlotOptions([]);setDayState('unavailable');setDayNotice('');setDate(value);}}}/>
     <label>{t.party}<select value={party} onChange={e=>setParty(Number(e.target.value))}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}{t.personUnit}</option>)}</select></label>
    </div>
    <label>{t.chooseTime}</label>
    {dayState==='walk_in'&&date&&!loading&&<p role="status" className="notice">{dayNotice||WALK_IN_MESSAGE}</p>}
-   <div className="slots">{!date?'請先選擇用餐日期':loading?t.loading:slots.length?slots.map(s=><button type="button" className={s===time?'selected':''} key={s} onClick={()=>setTime(s)}>{s}</button>):dayState==='walk_in'?null:dayState==='closed'?t.closed:dayState==='full'?t.full:t.unavailable}</div>
+   <div className="slots">{!date?'請先選擇用餐日期':loading?t.loading:slotOptions.length?slotOptions.map(option=><button type="button" disabled={option.disabled||dayState==='walk_in'} className={option.time===time&&!option.disabled&&dayState!=='walk_in'?'selected':''} key={option.time} onClick={()=>setTime(option.time)}>{option.time}{option.full?'（滿）':''}</button>):dayState==='walk_in'?null:dayState==='closed'?t.closed:dayState==='full'?t.full:t.unavailable}</div>
    <div className="two">
     <label>{t.contactName} <span className="required-star" aria-hidden="true">*</span><input disabled={edit} value={name} required maxLength={80} autoComplete="name" onChange={e=>setName(e.target.value)} placeholder={t.namePlaceholder}/></label>
     <label>{t.phone} <span className="required-star" aria-hidden="true">*</span>

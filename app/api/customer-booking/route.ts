@@ -95,13 +95,9 @@ export async function GET(req:NextRequest){
   const date=req.nextUrl.searchParams.get('date')||'';
   const party=Number(req.nextUrl.searchParams.get('partySize'));
   if(!z.iso.date().safeParse(date).success||!Number.isInteger(party)||party<1||party>5)return fail('日期或人數不正確',400);
-  const {data,error}=await rpc('customer_available_slots',{p_token_hash:hash,p_date:date,p_party_size:party});
+  const {data,error}=await rpc('booking_slot_display',{p_token_hash:hash,p_date:date,p_party_size:party});
   if(error)return mapFailure(error.message);
-  const slots=data||[];
-  if(slots.length)return cookieResponse({slots,state:'available'});
-  const {data:state,error:stateError}=await rpc('booking_day_status',{p_date:date,p_party_size:party});
-  if(stateError)return mapFailure(stateError.message);
-  return cookieResponse({slots,state:state?.state==='walk_in'?'walk_in':'unavailable',notice:state?.notice});
+  return cookieResponse(data);
  }
  const {data,error}=await rpc('customer_get_booking',{p_token_hash:hash});
  if(error)return mapFailure(error.message);
